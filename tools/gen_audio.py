@@ -65,15 +65,29 @@ def volc(text, cfg):
         'voice_settings': {'speed': float(cfg.get('VOLC_SPEED', '1.0'))},
     }
     url = 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech/' + urllib.parse.quote(voice, safe='') + '/streaming'
+    # 用系统自带的 curl 发请求：它走 macOS 钥匙串的证书，网络环境有代理或自签根证书时也能用
     err = None
-    for attempt in range(3):
-        req = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode(), method='POST',
-                                     headers={'Content-Type': 'application/json', 'X-Api-Key': cfg['VOLC_API_KEY'],
-                                              'X-Request-Id': str(uuid.uuid4())})
-        try:
-            pcm, done = bytearray(), False
-            with urllib.request.urlopen(req, timeout=120) as r:
-                for line in r:
+    with tempfile.TemporaryDirectory() as d:
+        hdr = os.path.join(d, 'h')
+        with open(hdr, 'w') as f:
+            f.write('Content-Type: application/json\nX-Api-Key: ' + cfg['VOLC_API_KEY'] + '\n')
+        os.chmod(hdr, 0o600)
+        for attempt in range(3):
+            r = subprocess.run(['curl', '-sS', '-N', '--max-time', '180', '-w', '\n__HTTP__%{http_code}', '-H', '@' + hdr,
+                                '-H', 'X-Request-Id: ' + str(uuid.uuid4()), '--data-binary', '@-', url],
+                               input=json.dumps(body, ensure_ascii=False).encode(), capture_output=True)
+            out = r.stdout.decode('utf-8', 'replace')
+            code = out.rsplit('__HTTP__', 1)[-1].strip() if '__HTTP__' in out else '000'
+            out = out.rsplit('__HTTP__', 1)[0]
+            if r.returncode != 0:
+                err = RuntimeError('网络请求失败：' + r.stderr.decode('utf-8', 'replace')[:200])
+            elif code != '200':
+                err = RuntimeError(f'配音接口返回 HTTP {code}：' + out[:300])
+                if code in ('400', '401', '403', '404'):
+                    raise err
+            else:
+                pcm, done = bytearray(), False
+                for line in out.splitlines():
                     line = line.strip()
                     if not line:
                         continue
@@ -84,16 +98,10 @@ def volc(text, cfg):
                         done = True
                     elif ev.get('event') == 'error' or 'error' in ev:
                         raise RuntimeError('配音接口出错：' + json.dumps(ev.get('error', ev), ensure_ascii=False)[:300])
-            if pcm and done:
-                return bytes(pcm)
-            err = RuntimeError('配音接口没有返回完整音频')
-        except urllib.error.HTTPError as e:
-            err = RuntimeError(f'HTTP {e.code}: ' + e.read().decode('utf-8', 'replace')[:300])
-            if e.code in (400, 401, 403):
-                raise err
-        except Exception as e:  # noqa
-            err = e
-        time.sleep(2 * (attempt + 1))
+                if pcm and done:
+                    return bytes(pcm)
+                err = RuntimeError('配音接口没有返回完整音频')
+            time.sleep(2 * (attempt + 1))
     raise err
 
 
