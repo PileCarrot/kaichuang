@@ -9,13 +9,11 @@
   --dry：用 macOS 自带的 say 合成，只用于测试流程，不推送
 
 密钥放在 ~/.kaichuang-tts.env（不在任何仓库里），格式：
-  VOLC_APPID=...
-  VOLC_TOKEN=...
-  VOLC_VOICE=...   音色 ID，在火山引擎控制台的音色列表里复制
-  VOLC_CLUSTER=volcano_tts
-  VOLC_SPEED=1.0
+  VOLC_API_KEY=...   豆包语音新版控制台的 API Key
+  VOLC_VOICE=multi_male_m191_v3_uranus_bigtts   音色 ID（云舟 3.0）
+  VOLC_SPEED=1.0     语速 0.5–2.0
 """
-import base64, json, os, re, subprocess, sys, tempfile, time, uuid, wave, urllib.request
+import base64, json, os, re, subprocess, sys, tempfile, time, uuid, wave, urllib.request, urllib.parse, urllib.error
 from datetime import datetime, timedelta
 
 REPO = os.path.expanduser('~/Documents/kaichuang')
@@ -38,7 +36,7 @@ def load_env():
     return cfg
 
 
-def chunks(text, limit=280):
+def chunks(text, limit=1500):
     """按句子切成不超过 limit 字的片段（接口单次上限约 1024 字节）。"""
     parts = re.split(r'(?<=[。！？；…])', text)
     out, cur = [], ''
@@ -58,27 +56,41 @@ def chunks(text, limit=280):
 
 
 def volc(text, cfg):
+    """豆包语音合成大模型 3.0，HTTP 流式（JSONL 事件，audio 为 base64）。"""
+    voice = cfg['VOLC_VOICE']
     body = {
-        'app': {'appid': cfg['VOLC_APPID'], 'token': 'access_token', 'cluster': cfg.get('VOLC_CLUSTER', 'volcano_tts')},
-        'user': {'uid': 'kaichuang'},
-        'audio': {'voice_type': cfg['VOLC_VOICE'], 'encoding': 'pcm', 'rate': RATE,
-                  'speed_ratio': float(cfg.get('VOLC_SPEED', '1.0'))},
-        'request': {'reqid': str(uuid.uuid4()), 'text': text, 'operation': 'query'},
+        'text': text,
+        'model_id': 'doubao-seed-tts-3.0',
+        'output_format': {'format': 'pcm', 'sample_rate': RATE},
+        'voice_settings': {'speed': float(cfg.get('VOLC_SPEED', '1.0'))},
     }
-    req = urllib.request.Request('https://openspeech.bytedance.com/api/v1/tts',
-                                 data=json.dumps(body).encode(), method='POST',
-                                 headers={'Content-Type': 'application/json',
-                                          'Authorization': 'Bearer;' + cfg['VOLC_TOKEN']})
+    url = 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech/' + urllib.parse.quote(voice, safe='') + '/streaming'
+    err = None
     for attempt in range(3):
+        req = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode(), method='POST',
+                                     headers={'Content-Type': 'application/json', 'X-Api-Key': cfg['VOLC_API_KEY'],
+                                              'X-Request-Id': str(uuid.uuid4())})
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                res = json.load(r)
-            if res.get('code') == 3000 and res.get('data'):
-                return base64.b64decode(res['data'])
-            raise RuntimeError(f"配音接口返回 {res.get('code')}: {res.get('message')}")
+            pcm, done = bytearray(), False
+            with urllib.request.urlopen(req, timeout=120) as r:
+                for line in r:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    ev = json.loads(line)
+                    if ev.get('event') == 'audio' and ev.get('audio'):
+                        pcm += base64.b64decode(ev['audio'])
+                    elif ev.get('event') == 'final':
+                        done = True
+                    elif ev.get('event') == 'error' or 'error' in ev:
+                        raise RuntimeError('配音接口出错：' + json.dumps(ev.get('error', ev), ensure_ascii=False)[:300])
+            if pcm and done:
+                return bytes(pcm)
+            err = RuntimeError('配音接口没有返回完整音频')
         except urllib.error.HTTPError as e:
-            msg = e.read().decode('utf-8', 'replace')[:300]
-            err = RuntimeError(f'HTTP {e.code}: {msg}')
+            err = RuntimeError(f'HTTP {e.code}: ' + e.read().decode('utf-8', 'replace')[:300])
+            if e.code in (400, 401, 403):
+                raise err
         except Exception as e:  # noqa
             err = e
         time.sleep(2 * (attempt + 1))
@@ -98,7 +110,7 @@ def main():
     dry = '--dry' in sys.argv
     cfg = load_env()
     if not dry:
-        missing = [k for k in ('VOLC_APPID', 'VOLC_TOKEN', 'VOLC_VOICE') if not cfg.get(k)]
+        missing = [k for k in ('VOLC_API_KEY', 'VOLC_VOICE') if not cfg.get(k)]
         if missing:
             sys.exit('缺少配音密钥：' + '、'.join(missing) + f'（填在 {ENV}）')
     synth = say if dry else volc
