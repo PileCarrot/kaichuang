@@ -180,7 +180,7 @@ def main():
     else:
         sys.exit('音频推送失败：' + r.stderr.decode('utf-8', 'replace')[-300:])
 
-    brief.update({'audio': AUDIO_URL + bid + '.m4a', 'marks': marks, 'dur': dur, 'voice': voice_name})
+    brief.update({'audio': AUDIO_URL + bid + '.m4a?v=' + str(int(time.time())), 'marks': marks, 'dur': dur, 'voice': voice_name})
     targets = {path, os.path.join(REPO, 'data/briefs', bid + '.json')}
     latest = json.load(open(os.path.join(REPO, 'data/brief.json'), encoding='utf-8'))
     if str(latest.get('id')) == bid:
