@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="开窗">
+<title>开窗</title>
+<meta name="claude:search" content="开窗是一个双列瀑布流的高质量内容推荐页，混合时事、论文、书籍节选、单集播客和长文，可以无限下拉，下拉刷新时新内容出现在最上方。设置页里可以加自定义标签，并用滑块调节每个标签、每种内容类型和“基础通识”所占的比例。卡片点开有中文标题、简介、节选和原平台链接，顶部有每天早上准备好的 5–10 分钟早报，可以读也可以听。可以添加到手机主屏幕。还能一键记下想法并打开 Claude、ChatGPT、Notion 或 Obsidian。类似小红书的瀑布流，但没有点赞数和热度榜。">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#ffffff">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121214);--ink:light-dark(#18181b,#ececee);--mut:light-dark(#6b6b73,#9a9aa3);
+--card:light-dark(#ffffff,#1c1c20);--line:light-dark(#ececef,#2a2a30);--chip:light-dark(#f3f3f5,#24242a);
+--acc:#ff3b30;--accs:light-dark(#fff0ee,#3a1a18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:env(safe-area-inset-top,0) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:8px;height:56px;max-width:1240px;margin:auto}
+.logo{display:flex;align-items:center;gap:8px;font:900 22px/1 "Songti SC","Noto Serif SC","STSong",serif;white-space:nowrap;flex:none}
+.logo svg{width:26px;height:26px}
+.tabs{display:flex;margin-left:auto}
+.tabs button{white-space:nowrap;border:0;background:none;height:44px;padding:0 9px;font-size:16px;color:var(--mut);position:relative}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:700}
+.tabs button[aria-selected=true]::after{content:"";position:absolute;left:50%;bottom:6px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--acc)}
+.rf{flex:none;border:0;background:var(--chip);width:40px;height:40px;border-radius:20px;display:grid;place-items:center}
+.rf svg{width:18px;height:18px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;max-width:1240px;margin:auto;padding:4px 0 10px}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:0;background:var(--chip);border-radius:18px;height:36px;padding:0 14px;font-size:14px;color:var(--mut)}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:500}
+main{max-width:1240px;margin:auto;padding:0 max(10px,env(safe-area-inset-right,0px)) 120px max(10px,env(safe-area-inset-left,0px))}
+main{position:relative}
+html,body{overscroll-behavior-y:contain}
+#pull{position:absolute;left:0;right:0;top:0;height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;gap:8px;padding-bottom:14px;color:var(--mut);font-size:14px;pointer-events:none}
+#pull svg{width:18px;height:18px;flex:none}
+#pull.ready svg{transform:rotate(180deg)}
+#pull.load svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#pull.snap,#feedwrap.snap{transition:height .25s,transform .25s}
+.sep{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px;margin:18px 6px 10px}
+.sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--line)}
+.bh{display:flex;align-items:baseline;gap:10px;padding:16px 6px 10px}
+.bh h2{margin:0;font:900 clamp(22px,5vw,30px)/1.1 "Songti SC","Noto Serif SC","STSong",serif}
+.bh span{color:var(--mut);font-size:14px}
+.bh.old h2{font:700 15px/1.3 -apple-system,"PingFang SC",sans-serif;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:10px;align-items:start}
+.col{display:grid;gap:10px}
+.card{display:block;width:100%;text-align:left;border:0;padding:0;background:var(--card);border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.cv{position:relative;display:grid;place-items:center;padding:14px;color:#fff;overflow:hidden}
+.cv .k{position:absolute;left:8px;top:8px;font-size:12px;font-weight:500;background:rgba(0,0,0,.28);padding:2px 8px;border-radius:10px}
+.bk{width:62%;aspect-ratio:3/4;background:#fbfaf7;color:#222;border-radius:3px 6px 6px 3px;box-shadow:6px 8px 0 rgba(0,0,0,.18),inset 6px 0 0 rgba(0,0,0,.08);display:flex;flex-direction:column;justify-content:space-between;padding:12% 10% 10% 16%;font:600 clamp(12px,3vw,14px)/1.5 "Songti SC","Noto Serif SC","STSong",serif}
+.bk small{font:400 11px/1.3 -apple-system,"PingFang SC",sans-serif;color:#666}
+.pg{width:84%;background:#fff;color:#222;padding:12px 12px 16px;border-radius:2px;box-shadow:5px 6px 0 rgba(0,0,0,.18);font:600 13px/1.35 "Songti SC","Noto Serif SC","STSong",serif}
+.pg i{display:block;height:5px;background:#e4e4e8;border-radius:3px;margin-top:7px}
+.pg i:nth-child(3n){width:70%}
+.pd{display:grid;place-items:center;gap:8px;text-align:center;font:700 clamp(14px,3.6vw,17px)/1.3 "Songti SC","Noto Serif SC","STSong",serif}
+.pd svg{width:64px;height:64px}
+.pd small{font:500 12px/1.2 -apple-system,"PingFang SC",sans-serif;opacity:.85}
+.nw{width:100%;font:900 clamp(17px,4.4vw,24px)/1.25 "Songti SC","Noto Serif SC","STSong",serif;text-align:left;align-self:end}
+.rd{font:900 clamp(18px,5vw,28px)/1.15 "Songti SC","Noto Serif SC","STSong",serif;text-align:center}
+.ct{padding:10px 12px 12px}
+.ct h3{margin:0;font-size:15px;line-height:1.4;font-weight:500;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ct p{margin:6px 0 0;font-size:13px;color:var(--mut);display:flex;justify-content:space-between;gap:6px}
+.ct p span:first-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ct p span:last-child{flex:none;white-space:nowrap}
+.msg{text-align:center;color:var(--mut);padding:40px 16px;font-size:15px}
+#sent{height:1px}
+section.pane{max-width:640px;margin:auto;padding:8px 6px 40px}
+section.pane h2{font:900 clamp(26px,6vw,36px)/1.1 "Songti SC","Noto Serif SC","STSong",serif;margin:16px 0 4px}
+.grp{border-top:1px solid var(--line);padding:18px 0 8px;margin-top:14px}
+.grp h3{margin:0 0 2px;font-size:17px}
+.hint{color:var(--mut);font-size:14px;margin:0 0 10px}
+.split{display:flex;height:40px;border-radius:10px;overflow:hidden;font-size:14px;font-weight:500;margin:6px 0 4px}
+.split div{display:flex;align-items:center;padding:0 12px;white-space:nowrap;overflow:hidden}
+.split .a{background:var(--acc);color:#fff}.split .b{background:var(--chip);flex:1;justify-content:flex-end}
+.row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.2em 32px;align-items:center;gap:8px;min-height:44px}
+.row label{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row output{text-align:right;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.row .del{border:0;background:none;color:var(--mut);font-size:20px;width:32px;height:44px}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px;margin:0}
+.tg{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.tg button{height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-size:15px}
+.tg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.add{display:flex;gap:8px;margin:8px 0}
+.add input,.fld{flex:1;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font:16px inherit;background:var(--card);color:var(--ink)}
+.btn{height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-weight:500;white-space:nowrap}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.links a,.links button{display:flex;align-items:center;justify-content:center;height:48px;border-radius:12px;background:var(--chip);color:var(--ink);text-decoration:none;font-weight:500;border:0}
+.note{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.note p{margin:0 0 6px;white-space:pre-wrap}
+.note small{color:var(--mut);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.note small button{border:0;background:none;color:var(--mut);height:32px;font-size:13px}
+.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(20px,env(safe-area-inset-bottom,0px));z-index:6;height:52px;padding:0 20px 0 16px;border-radius:26px;border:0;background:var(--ink);color:var(--bg);font-weight:700;display:flex;align-items:center;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.fab svg{width:20px;height:20px}
+dialog{border:0;padding:0;width:min(560px,100%);max-height:92dvh;margin:auto auto 0;border-radius:18px 18px 0 0;background:var(--card);color:var(--ink);overflow:auto}
+@media(min-width:700px){dialog{margin:auto;border-radius:18px}}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dh{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:8px 8px 8px 18px;background:var(--card);z-index:1}
+.dh h2{margin:0;font-size:17px}
+.x{border:0;background:var(--chip);width:40px;height:40px;border-radius:20px;font-size:20px;line-height:1}
+.db{padding:0 18px 22px}
+.db .cv{border-radius:12px;min-height:200px}
+.db h2.t{font:900 clamp(21px,5vw,27px)/1.3 "Songti SC","Noto Serif SC","STSong",serif;margin:16px 0 2px}
+.ot{color:var(--mut);font-size:14px;margin:0 0 4px;font-style:italic}
+.meta{color:var(--mut);font-size:14px;margin:0 0 12px}
+blockquote{margin:14px 0;padding:12px 14px;border-left:3px solid var(--acc);background:var(--chip);border-radius:0 10px 10px 0;font:16px/1.8 "Songti SC","Noto Serif SC","STSong",serif}
+blockquote small{display:block;margin-top:8px;font:13px/1.5 -apple-system,"PingFang SC",sans-serif;color:var(--mut)}
+.why{background:var(--accs);border-radius:10px;padding:10px 12px;font-size:15px;margin:14px 0}
+.why b{color:var(--acc)}
+.acts{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.go{flex:1 1 160px;display:flex;align-items:center;justify-content:center;height:48px;border-radius:24px;background:var(--acc);color:#fff;text-decoration:none;font-weight:700}
+.sv[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+textarea{width:100%;min-height:140px;border:1px solid var(--line);border-radius:12px;padding:12px;font:16px/1.6 inherit;background:var(--card);color:var(--ink);resize:vertical}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;z-index:20;opacity:0;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:no-preference){.card{transition:transform .15s}.card:active{transform:scale(.98)}.toast{transition:opacity .2s}#pull svg{transition:transform .2s}}
+.brief{display:flex;gap:14px;align-items:center;margin:14px 6px 4px;padding:16px 18px;border-radius:14px;background:var(--ink);color:var(--bg);border:0;width:calc(100% - 12px);text-align:left}
+.brief svg{flex:none;width:44px;height:44px}
+.brief b{font:900 clamp(19px,4.6vw,24px)/1.25 "Songti SC","Noto Serif SC","STSong",serif;display:block}
+.brief span{font-size:14px;opacity:.75}
+.bp p{font:17px/1.9 "Songti SC","Noto Serif SC","STSong",serif;margin:0 0 14px}
+.bp h4{margin:22px 0 6px;font-size:15px;color:var(--acc)}
+.play{display:flex;gap:8px;margin:10px 0 18px;flex-wrap:wrap}
+.refs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.refs a,.refs button{text-align:left;border:0;background:var(--chip);border-radius:10px;padding:10px 12px;color:var(--ink);text-decoration:none;font-size:15px;min-height:44px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="logo"><svg viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="2" width="22" height="22" rx="4" fill="#ff3b30"/><path d="M13 5v16M5 13h16" stroke="#fff" stroke-width="2.4"/><path d="M15.5 7.5h5v4h-5z" fill="#ffd2ce"/></svg>开窗</div>
+    <div class="tabs" role="tablist">
+      <button id="tFeed" role="tab" aria-selected="true">推荐</button>
+      <button id="tSaved" role="tab" aria-selected="false">收藏</button>
+      <button id="tMe" role="tab" aria-selected="false">我的</button>
+    </div>
+    <button class="rf" id="refresh" aria-label="刷新，加载新内容"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+
+<main>
+  <div id="pull"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span id="pullT">下拉刷新</span></div>
+  <div id="feedwrap"><div id="feed"></div><div id="sent"></div></div>
+  <section class="pane" id="me" hidden>
+    <h2>我的</h2>
+    <p class="hint">改动立即生效，影响之后加载的内容；已经刷出来的不会变。</p>
+
+    <div class="grp">
+      <h3>关注方向与基础通识</h3>
+      <p class="hint">基础通识是不在你关注标签里、但值得知道的东西，混在信息流里，不另外标注。</p>
+      <div class="split"><div class="a" id="spA"></div><div class="b" id="spB"></div></div>
+      <input type="range" id="base" min="0" max="60" step="5" aria-label="基础通识所占比例">
+    </div>
+
+    <div class="grp">
+      <h3>我的关注标签</h3>
+      <p class="hint">滑块是每个标签在“关注方向”里的分量，右边是折算后的百分比。</p>
+      <div id="tagRows"></div>
+      <div class="add"><input id="newTag" maxlength="8" placeholder="加一个标签，比如 交互设计" aria-label="新标签名"><button class="btn p" id="addTag">添加</button></div>
+      <p class="hint">也可以把下面这些领域挪进关注：</p>
+      <div class="tg" id="tagPool"></div>
+    </div>
+
+    <div class="grp">
+      <h3>内容类型比例</h3>
+      <p class="hint">比如书调低一些。书以公开可读的节选为主。</p>
+      <div id="kindRows"></div>
+    </div>
+
+    <div class="grp">
+      <h3>记录工具</h3>
+      <p class="hint">右下角“记一笔”写下的内容会存在这里，也可以复制后打开这些应用。</p>
+      <div class="links" id="appLinks"></div>
+      <div class="add"><input id="vault" placeholder="Obsidian 库名（可选）" aria-label="Obsidian 库名"></div>
+      <div id="notes"></div>
+    </div>
+
+    <div class="grp">
+      <h3>同步设置给每日任务</h3>
+      <p class="hint">每天早上的推荐按这里的比例和标签来选。在手机上改过之后，点下面复制，发给 Claude 就能同步。</p>
+      <button class="btn" id="copyPrefs">复制我的设置</button>
+    </div>
+
+    <div class="grp">
+      <h3>浏览记录</h3>
+      <p class="hint" id="histInfo"></p>
+      <button class="btn" id="clearHist">清空记录，重新推荐</button>
+    </div>
+  </section>
+</main>
+
+<button class="fab" id="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>记一笔</button>
+
+<dialog id="dItem"><div class="dh"><h2 id="dKind"></h2><button class="x" id="cItem" aria-label="关闭">×</button></div><div class="db" id="dBody"></div></dialog>
+
+<dialog id="dNote"><div class="dh"><h2>记一笔</h2><button class="x" id="cNote" aria-label="关闭">×</button></div><div class="db">
+  <p class="hint" id="noteRef"></p>
+  <textarea id="noteText" placeholder="现在想到的……"></textarea>
+  <div class="acts"><button class="btn p" id="noteSave">存到开窗</button></div>
+  <p class="hint" style="margin-top:14px">或者复制这段文字，然后打开：</p>
+  <div class="links" id="noteLinks"></div>
+</div></dialog>
+
+<dialog id="dBrief"><div class="dh"><h2>早报</h2><button class="x" id="cBrief" aria-label="关闭">×</button></div><div class="db bp" id="bBody"></div></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const KIND={news:'时事',paper:'论文',book:'书摘',pod:'播客',read:'长读'};
+const BASE_TAGS=['人机交互','生物','经济','社会','心理','自然','物理','天文','气候','哲学','历史','医学','文学','国际','数学'];
+const PAL=['#2f5bea','#d9467a','#a8572a','#e0712b','#127a6a','#3f8f3a','#5b4bb5','#c0392b','#3b4a5a','#8a3d8f','#1d6fa3','#b8860b'];
+const FIX={人机交互:'#d9467a',生物:'#2e8b57',心理:'#b5477f',物理:'#3156a3',天文:'#283a7a',气候:'#2a7f9e',人工智能:'#2f5bea',具身智能:'#e0712b',工业设计:'#127a6a',硬件:'#3b4a5a',经济:'#0f6e5c',社会:'#c25a1c',自然:'#3f8f3a',哲学:'#5b4bb5',历史:'#a8572a',医学:'#c0392b',文学:'#8a3d8f',国际:'#1d6fa3',数学:'#6a3fb5'};
+const col=t=>FIX[t]||PAL[[...t].reduce((a,c)=>a+c.charCodeAt(0),0)%PAL.length];
+const APPS=[['Claude','https://claude.ai/new'],['ChatGPT','https://chatgpt.com/'],['Notion','https://www.notion.so/'],['Obsidian','obsidian://']];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('kc2-'+k));return v??d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem('kc2-'+k,JSON.stringify(v))}catch(e){}};
+const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
+const fmtT=t=>{const d=new Date(t);return (d.getMonth()+1)+'月'+d.getDate()+'日 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+
+const DEF={tags:{人工智能:60,具身智能:50,工业设计:50},kinds:{news:50,paper:60,book:25,pod:70,read:45},base:25,vault:''};
+let P=Object.assign({},DEF,load('prefs',{}));
+let pool=[],poolReady=false,saved=load('saved',[]),notes=load('notes',[]);
+let hist=load('hist',[]);           // [{t, ids:[], label}] newest first
+let briefs=[],tts=null,ttsState='idle';
+let view='feed',kind='all',shown=0,db=null,pending=null,noteCtx=null;
+
+function savePrefs(){store('prefs',P)}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),1800)}
+
+/* ---------- picking ---------- */
+const seen=()=>new Set(hist.flatMap(b=>b.ids));
+const isFocus=x=>(x.t||[]).some(t=>t in P.tags);
+function wpick(arr,w){const s=arr.reduce((a,x)=>a+w(x),0);if(s<=0)return null;let r=Math.random()*s;for(const x of arr){r-=w(x);if(r<=0)return x}return arr[arr.length-1]}
+function pick(n){
+  const s=seen(),left=pool.filter(x=>!s.has(x.id)),out=[];
+  const kw=x=>Math.max(0,P.kinds[x.k]??30);
+  const tw=x=>{const v=(x.t||[]).filter(t=>t in P.tags).map(t=>P.tags[t]);return v.length?Math.max(...v):0};
+  for(let i=0;i<n&&left.length;i++){
+    const F=left.filter(isFocus),B=left.filter(x=>!isFocus(x));
+    let useB=Math.random()*100<P.base;
+    if(useB&&!B.length)useB=false; if(!useB&&!F.length)useB=true;
+    const x=useB?wpick(B,kw):wpick(F,x=>kw(x)*tw(x));
+    const y=x||left[0];out.push(y.id);left.splice(left.indexOf(y),1);
+  }
+  return out;
+}
+function addBatch(n,top,label){
+  const ids=pick(n);if(!ids.length)return 0;
+  const b={t:Date.now(),ids,label,top};
+  if(top)hist.unshift(b);else hist.push(b);
+  hist=hist.slice(0,200);store('hist',hist);return ids.length;
+}
+
+/* ---------- rendering ---------- */
+function cover(x,big){
+  const tag=(x.t||[])[0]||'',c=col(tag);let inner='';
+  if(x.k==='book') inner=`<div class="bk">${esc((x.x||x.ti).slice(0,46))}${(x.x||'').length>46?'…':''}<small>${esc(x.src)}</small></div>`;
+  else if(x.k==='paper') inner=`<div class="pg">${esc(x.ti.length>40?x.ti.slice(0,38)+'…':x.ti)}<i></i><i></i><i></i><i></i></div>`;
+  else if(x.k==='pod') inner=`<div class="pd"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="34" fill="rgba(255,255,255,.15)"/><circle cx="36" cy="36" r="24" fill="rgba(255,255,255,.22)"/><rect x="29" y="18" width="14" height="24" rx="7" fill="#fff"/><path d="M23 36a13 13 0 0 0 26 0M36 49v6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg><small>${esc(x.show||x.src)}</small></div>`;
+  else if(x.k==='news') inner=`<div class="nw">${esc(x.ti)}</div>`;
+  else inner=`<div class="rd">${esc(x.src)}</div>`;
+  const h=big?220:[0,140,180,220][x.h||2];
+  return `<div class="cv" style="background:${c};min-height:${h}px">${inner}<span class="k">${esc(KIND[x.k]||'')} · ${esc(tag)}</span></div>`;
+}
+const card=x=>`<button class="card" data-id="${esc(x.id)}">${cover(x)}<div class="ct"><h3>${esc(x.ti)}</h3><p><span>${esc(x.src)}</span><span>${esc(x.y)}</span></p></div></button>`;
+const cols=()=>{const w=$('feed').clientWidth||innerWidth;return w>1080?4:w>700?3:2};
+function grid(items){
+  const n=cols(),cs=Array.from({length:n},()=>({h:0,s:''}));
+  items.forEach(x=>{const c=cs.reduce((a,b)=>b.h<a.h?b:a);c.h+=[0,140,180,220][x.h||2]+90;c.s+=card(x)});
+  return `<div class="grid" style="--n:${n}">${cs.map(c=>`<div class="col">${c.s}</div>`).join('')}</div>`;
+}
+const byId=()=>new Map(pool.map(x=>[x.id,x]));
+const passK=x=>kind==='all'||x.k===kind;
+
+function render(){
+  $('me').hidden=view!=='me';$('feed').hidden=view==='me';$('chips').hidden=view==='me';$('fab').hidden=false;
+  for(const [id,v] of [['tFeed','feed'],['tSaved','saved'],['tMe','me']])$(id).setAttribute('aria-selected',view===v);
+  if(view==='me')return renderMe();
+  if(!poolReady){$('feed').innerHTML=`<p class="msg">正在加载今天的内容……</p>`;return}
+  if(!pool.length){$('feed').innerHTML=`<p class="msg">内容还没加载出来，检查一下网络后下拉刷新。</p>`;return}
+  const m=byId();
+  if(view==='saved'){
+    const items=saved.map(i=>m.get(i)).filter(Boolean).filter(passK);
+    $('feed').innerHTML=`<div class="bh"><h2>收藏</h2><span>${items.length} 条</span></div>`+(items.length?grid(items):`<p class="msg">还没有收藏。点开卡片可以收藏。</p>`);return;
+  }
+  let h=briefCard();
+  const segs=[];
+  hist.slice(0,shown).forEach(b=>{
+    const top=b.top??(b.label!=='继续推荐');
+    if(top||!segs.length)segs.push({b,items:[]});
+    segs[segs.length-1].items.push(...b.ids.map(id=>m.get(id)).filter(Boolean).filter(passK));
+  });
+  segs.forEach((g,i)=>{
+    if(!g.items.length)return;
+    if(i===0&&g.b.label)h+=`<div class="bh"><h2>${esc(g.b.label)}</h2><span>${g.items.length} 条</span></div>`;
+    else if(i>0)h+=`<div class="sep">${i===1?'上次看到这里':esc(g.b.label||fmtT(g.b.t))}</div>`;
+    h+=grid(g.items);
+  });
+  const left=pool.length-seen().size;
+  if(shown>=hist.length&&left<=0)h+=`<p class="msg">内容库里的 ${pool.length} 条都看过了。明天打开时会补充新的。</p>`;
+  $('feed').innerHTML=h||`<p class="msg">这一类暂时没有内容，换个分类看看。</p>`;
+}
+
+function chips(){
+  $('chips').innerHTML=[['all','全部'],...Object.entries(KIND)].map(([k,l])=>`<button data-k="${k}" aria-pressed="${kind===k}">${l}</button>`).join('');
+}
+
+/* ---------- settings ---------- */
+function pct(obj,k){const s=Object.values(obj).reduce((a,b)=>a+b,0);return s?Math.round(obj[k]/s*100):0}
+function renderMe(){
+  $('base').value=P.base;
+  $('spA').style.width=(100-P.base)+'%';$('spA').textContent='关注 '+(100-P.base)+'%';$('spB').textContent='通识 '+P.base+'%';
+  const tags=Object.keys(P.tags);
+  $('tagRows').innerHTML=tags.length?tags.map((t,i)=>`<div class="row"><label for="tw${i}">${esc(t)}</label><input type="range" id="tw${i}" data-t="${esc(t)}" min="0" max="100" step="5" value="${P.tags[t]}"><output>${pct(P.tags,t)}%</output><button class="del" data-del="${esc(t)}" aria-label="移除 ${esc(t)}">×</button></div>`).join(''):`<p class="hint">还没有关注标签，全部按基础通识推荐。</p>`;
+  $('tagPool').innerHTML=BASE_TAGS.filter(t=>!(t in P.tags)).map(t=>`<button data-t="${t}" aria-pressed="false">+ ${t}</button>`).join('');
+  $('kindRows').innerHTML=Object.keys(KIND).map(k=>`<div class="row"><label for="kw-${k}">${KIND[k]}</label><input type="range" id="kw-${k}" data-k="${k}" min="0" max="100" step="5" value="${P.kinds[k]??30}"><output>${pct(P.kinds,k)}%</output><span></span></div>`).join('');
+  $('appLinks').innerHTML=appLinks();
+  $('vault').value=P.vault||'';
+  $('notes').innerHTML=notes.length?notes.map((n,i)=>`<div class="note"><p>${esc(n.text)}</p><small><span>${fmtT(n.at)}${n.ref?' · '+esc(n.ref):''}</span><span><button data-cp="${i}">复制</button><button data-rm="${i}">删除</button></span></small></div>`).join(''):'';
+  $('histInfo').textContent=`看过 ${seen().size} 条，内容库共 ${pool.length} 条。`;
+}
+function refreshPct(box,obj){box.querySelectorAll('.row').forEach(r=>{const i=r.querySelector('input'),o=r.querySelector('output');const key=i.dataset.t||i.dataset.k;o.textContent=pct(obj,key)+'%'})}
+function appLinks(){return APPS.map(([n,u])=>n==='Obsidian'
+  ?`<button data-app="Obsidian">Obsidian</button>`
+  :`<a href="${u}" target="_blank" rel="noopener" data-app="${n}">${n}</a>`).join('')}
+
+/* ---------- notes ---------- */
+function openNote(x){
+  noteCtx=x||null;$('noteRef').textContent=x?'关于：'+x.ti:'随手记下此刻的想法。';
+  if(x&&!$('noteText').value)$('noteText').value='';
+  $('noteLinks').innerHTML=appLinks();$('dNote').showModal();
+}
+function noteText(){const t=$('noteText').value.trim();return noteCtx?`${t}\n\n——读《${noteCtx.ti}》${safeUrl(noteCtx.u)?' '+noteCtx.u:''}`:t}
+async function copy(s){try{await navigator.clipboard.writeText(s);return true}catch(e){return false}}
+async function onApp(e){
+  const a=e.target.closest('[data-app]');if(!a)return;
+  const inNote=!!e.target.closest('#dNote');const txt=inNote?noteText():'';
+  if(inNote&&txt){const ok=await copy(txt);toast(ok?'已复制，粘贴到 '+a.dataset.app:'复制失败，请手动复制')}
+  if(a.dataset.app==='Obsidian'){
+    e.preventDefault();
+    const u='obsidian://new?'+(P.vault?'vault='+encodeURIComponent(P.vault)+'&':'')+'name='+encodeURIComponent('开窗 '+fmtT(Date.now()).replace(':','-'))+(txt?'&content='+encodeURIComponent(txt):'');
+    const l=document.createElement('a');l.href=u;l.target='_blank';l.rel='noopener';document.body.appendChild(l);l.click();l.remove();
+  }
+}
+function saveNote(){
+  const t=$('noteText').value.trim();if(!t){toast('先写点什么');return}
+  const n={text:noteText(),at:Date.now(),ref:noteCtx?.ti||''};
+  notes.unshift(n);store('notes',notes);
+  
+  $('noteText').value='';$('dNote').close();toast('已存到 我的 → 记录工具');if(view==='me')renderMe();
+}
+
+/* ---------- item sheet ---------- */
+function openItem(id){
+  const x=byId().get(id);if(!x)return;
+  const sv=saved.includes(id),u=safeUrl(x.u);
+  $('dKind').textContent=KIND[x.k]||'';
+  $('dBody').innerHTML=cover(x,true)+
+   `<h2 class="t">${esc(x.ti)}</h2>${x.ot?`<p class="ot">${esc(x.ot)}</p>`:''}
+    <p class="meta">${esc(x.src)} · ${esc(x.y)} · ${(x.t||[]).map(esc).join(' / ')}</p>
+    <p>${esc(x.s)}</p>
+    ${x.x?`<blockquote>${esc(x.x)}${x.xo?`<small>原文：${esc(x.xo)}</small>`:''}</blockquote>`:''}
+    ${x.w?`<div class="why"><b>为什么值得看</b>　${esc(x.w)}</div>`:''}
+    <div class="acts">${u?`<a class="go" href="${esc(u)}" target="_blank" rel="noopener">去原平台 →</a>`:''}<button class="btn sv" id="svBtn" data-id="${esc(x.id)}" aria-pressed="${sv}">${sv?'已收藏':'收藏'}</button><button class="btn" id="noteBtn" data-id="${esc(x.id)}">记一笔</button></div>`;
+  $('dItem').showModal();
+}
+
+/* ---------- morning brief ---------- */
+const bDate=id=>{const s=String(id);return (+s.slice(4,6))+' 月 '+(+s.slice(6,8))+' 日'};
+function briefCard(){
+  const b=briefs[0];if(!b||kind!=='all')return '';
+  const isToday=b.id===String(today());
+  return `<button class="brief" id="briefBtn"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="21" fill="#ff3b30"/><path d="M11 27a11 11 0 0 1 22 0" fill="#ffd2ce"/><path d="M8 27h28M22 9v4M12 13l2.5 2.5M32 13l-2.5 2.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><div><span>${isToday?'今日早报':'早报 · '+bDate(b.id)} · 约 ${esc(b.mins||7)} 分钟</span><b>${esc(b.title)}</b></div></button>`;
+}
+function openBrief(){
+  const b=briefs[0];if(!b)return;const m=byId();
+  const refs=(b.items||[]).map(id=>m.get(id)).filter(Boolean);
+  $('bBody').innerHTML=`<h2 class="t">${esc(b.title)}</h2><p class="meta">${bDate(b.id)} · 约 ${esc(b.mins||7)} 分钟</p>
+    ${tts?`<div class="play"><button class="btn p" id="bPlay">${ttsState==='speaking'?'暂停':ttsState==='paused'?'继续听':'听早报'}</button><button class="btn" id="bStop"${ttsState==='idle'?' hidden':''}>停止</button></div>`:''}
+    ${(b.paras||[]).map(p=>typeof p==='string'?`<p>${esc(p)}</p>`:`${p.h?`<h4>${esc(p.h)}</h4>`:''}<p>${esc(p.text)}</p>`).join('')}
+    ${refs.length?`<h4>今天提到的</h4><div class="refs">${refs.map(x=>`<button data-ref="${esc(x.id)}">${esc(KIND[x.k])} · ${esc(x.ti)}</button>`).join('')}</div>`:''}
+    ${(b.sources||[]).filter(x=>safeUrl(x.u)).length?`<h4>来源</h4><div class="refs">${b.sources.filter(x=>safeUrl(x.u)).map(x=>`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t||x.u)}</a>`).join('')}</div>`:''}`;
+  if(!$('dBrief').open)$('dBrief').showModal();
+}
+function briefLines(b){return (b.paras||[]).map(p=>({text:(typeof p==='string'?p:((p.h?p.h+'。':'')+p.text)).slice(0,2000),language:'zh'}))}
+function setPlayUI(){const pb=$('bPlay'),sb=$('bStop');if(pb)pb.textContent=ttsState==='speaking'?'暂停':ttsState==='paused'?'继续听':'听早报';if(sb)sb.hidden=ttsState==='idle'}
+
+/* ---------- feed loading ---------- */
+function more(){
+  if(view!=='feed'||!poolReady)return;
+  if(shown<hist.length){shown=Math.min(hist.length,shown+2);render();return}
+  if(addBatch(8,false,'继续推荐')){shown=hist.length;render()}
+}
+async function refresh(){
+  if(!poolReady)return;
+  await loadData();
+  const n=addBatch(8,true,'');
+  if(n){shown=Math.min(hist.length,shown+1);if(view!=='feed'){view='feed'}render();scrollTo({top:0});toast(`为你更新了 ${n} 条内容`)}
+  else toast('内容库刷完了，明天会补充');
+}
+function onPool(){
+  poolReady=true;
+  const last=load('lastOpen',0);
+  if(last!==today()){
+    const d=new Date();
+    if(addBatch(10,true,(d.getMonth()+1)+' 月 '+d.getDate()+' 日'))store('lastOpen',today());
+  }else if(!hist.length)addBatch(10,true,'今天');
+  shown=Math.max(shown,Math.min(hist.length,3));render();
+}
+
+/* ---------- events ---------- */
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;kind=b.dataset.k;chips();render()});
+$('feed').addEventListener('click',e=>{if(e.target.closest('#briefBtn'))return openBrief();const b=e.target.closest('.card');if(b)openItem(b.dataset.id)});
+$('cBrief').addEventListener('click',()=>$('dBrief').close());
+$('dBrief').addEventListener('click',e=>{
+  if(e.target===$('dBrief'))return $('dBrief').close();
+  const rf=e.target.closest('[data-ref]');if(rf){$('dBrief').close();return openItem(rf.dataset.ref)}
+  if(e.target.closest('#bStop')){tts?.stop();return}
+  if(e.target.closest('#bPlay')&&tts){
+    if(ttsState==='speaking')tts.pause();else if(ttsState==='paused')tts.resume();
+    else tts.speak(briefLines(briefs[0])).catch(err=>{if(err?.code==='not_granted'){tts=null;openBrief()}else if(err?.code&&err.code!=='viewer_stopped')toast('朗读暂时不可用')});
+  }
+});
+$('dBody').addEventListener('click',e=>{
+  const s=e.target.closest('#svBtn');
+  if(s){const id=s.dataset.id;saved=saved.includes(id)?saved.filter(i=>i!==id):[id,...saved];store('saved',saved);const on=saved.includes(id);s.setAttribute('aria-pressed',on);s.textContent=on?'已收藏':'收藏';if(view==='saved')render()}
+  const nb=e.target.closest('#noteBtn');if(nb){const x=byId().get(nb.dataset.id);$('dItem').close();openNote(x)}
+});
+$('cItem').addEventListener('click',()=>$('dItem').close());
+$('cNote').addEventListener('click',()=>$('dNote').close());
+for(const d of [$('dItem'),$('dNote')])d.addEventListener('click',e=>{if(e.target===d)d.close()});
+$('fab').addEventListener('click',()=>openNote(null));
+$('noteSave').addEventListener('click',saveNote);
+$('noteLinks').addEventListener('click',onApp);$('appLinks').addEventListener('click',onApp);
+for(const [id,v] of [['tFeed','feed'],['tSaved','saved'],['tMe','me']])$(id).addEventListener('click',()=>{view=v;render();scrollTo({top:0})});
+$('refresh').addEventListener('click',()=>{if(busy||!poolReady)return;busy=true;scrollTo({top:0});snap(true);setPull(TH,'load');setTimeout(()=>{refresh().finally(()=>{setPull(0);busy=false})},400)});
+$('base').addEventListener('input',e=>{P.base=+e.target.value;$('spA').style.width=(100-P.base)+'%';$('spA').textContent='关注 '+(100-P.base)+'%';$('spB').textContent='通识 '+P.base+'%';savePrefs()});
+$('tagRows').addEventListener('input',e=>{const i=e.target;if(!i.dataset.t)return;P.tags[i.dataset.t]=+i.value;refreshPct($('tagRows'),P.tags);savePrefs()});
+$('tagRows').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;delete P.tags[b.dataset.del];savePrefs();renderMe()});
+$('kindRows').addEventListener('input',e=>{const i=e.target;if(!i.dataset.k)return;P.kinds[i.dataset.k]=+i.value;refreshPct($('kindRows'),P.kinds);savePrefs()});
+$('tagPool').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.tags[b.dataset.t]=40;savePrefs();renderMe()});
+function addTag(){const v=$('newTag').value.trim();if(!v)return;if(!(v in P.tags))P.tags[v]=50;$('newTag').value='';savePrefs();renderMe();toast('已添加「'+v+'」，下次更新内容时会补上相关推荐')}
+$('addTag').addEventListener('click',addTag);
+$('newTag').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTag()}});
+$('vault').addEventListener('change',e=>{P.vault=e.target.value.trim();savePrefs()});
+$('notes').addEventListener('click',async e=>{
+  const c=e.target.closest('[data-cp]'),r=e.target.closest('[data-rm]');
+  if(c){toast(await copy(notes[+c.dataset.cp].text)?'已复制':'复制失败')}
+  if(r){const n=notes.splice(+r.dataset.rm,1)[0];store('notes',notes);renderMe()}
+});
+$('copyPrefs').addEventListener('click',async()=>toast(await copy('开窗设置：'+JSON.stringify(P))?'已复制，发给 Claude 即可':'复制失败'));
+$('clearHist').addEventListener('click',()=>{hist=[];store('hist',hist);store('lastOpen',0);shown=0;view='feed';onPool();toast('已清空，重新推荐')});
+
+/* pull to refresh: 顶端下拉，松手才刷新，拉回原位则取消 */
+const TH=64,ARROW='<path d="M12 5v14M6 13l6 6 6-6"/>',SPIN='<path d="M12 3a9 9 0 1 0 9 9"/>';
+let y0=null,x0=0,dy=0,busy=false,lock=null;
+const atTop=()=>(document.scrollingElement||document.documentElement).scrollTop<=0;
+const dist=d=>d<=0?0:Math.min(130,d*.5);
+function setPull(d,state){
+  const p=$('pull');p.style.height=d+'px';$('feedwrap').style.transform=d?`translateY(${d}px)`:'';
+  p.classList.toggle('ready',state==='ready');p.classList.toggle('load',state==='load');
+  $('pullT').textContent=state==='load'?'正在刷新…':state==='ready'?'松开刷新':'下拉刷新';
+  p.querySelector('svg').innerHTML=state==='load'?SPIN:ARROW;
+}
+function snap(on){$('pull').classList.toggle('snap',on);$('feedwrap').classList.toggle('snap',on)}
+addEventListener('touchstart',e=>{
+  if(view!=='feed'||busy||!poolReady||document.querySelector('dialog[open]')||e.touches.length>1||!atTop()){y0=null;return}
+  y0=e.touches[0].clientY;x0=e.touches[0].clientX;dy=0;lock=null;snap(false);
+},{passive:true});
+addEventListener('touchmove',e=>{
+  if(y0===null)return;
+  const t=e.touches[0];dy=t.clientY-y0;const dx=t.clientX-x0;
+  if(lock===null&&(Math.abs(dy)>6||Math.abs(dx)>6))lock=(dy>0&&Math.abs(dy)>Math.abs(dx))?'pull':'no';
+  if(lock==='no'){y0=null;return}
+  if(lock!=='pull')return;
+  e.preventDefault();
+  const d=dist(dy);setPull(d,d>=TH?'ready':'');
+},{passive:false});
+function endPull(){
+  if(y0===null)return;y0=null;
+  if(lock!=='pull')return;
+  snap(true);
+  if(dist(dy)>=TH){busy=true;setPull(TH,'load');setTimeout(()=>{refresh().finally(()=>{setPull(0);busy=false})},400)}
+  else setPull(0);
+}
+addEventListener('touchend',endPull);
+addEventListener('touchcancel',()=>{dy=0;endPull()});
+
+/* infinite scroll */
+const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))more()},{rootMargin:'600px'});io.observe($('sent'));
+let lastN=0;const ro=new ResizeObserver(()=>{const n=cols();if(n!==lastN){lastN=n;if(view!=='me')render()}});ro.observe($('feed'));
+
+chips();render();
+const synth=window.speechSynthesis;let q=[];
+const zhVoice=()=>{const vs=synth.getVoices();return vs.find(v=>/zh[-_]CN/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang))};
+function speakFrom(i){
+  if(i>=q.length){ttsState='idle';setPlayUI();return}
+  const u=new SpeechSynthesisUtterance(q[i]);u.lang='zh-CN';const v=zhVoice();if(v)u.voice=v;
+  u.onend=()=>{if(ttsState==='speaking')speakFrom(i+1)};
+  synth.speak(u);
+}
+tts=synth?{
+  speak(lines){synth.cancel();q=lines.map(l=>l.text);ttsState='speaking';setPlayUI();speakFrom(0);return Promise.resolve()},
+  pause(){synth.pause();ttsState='paused';setPlayUI()},
+  resume(){synth.resume();ttsState='speaking';setPlayUI()},
+  stop(){ttsState='idle';synth.cancel();setPlayUI()}
+}:null;
+async function getJSON(u){const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
+async function loadData(){
+  try{const a=await getJSON('data/items.json');if(Array.isArray(a))pool=a.filter(x=>x&&x.id&&x.ti&&KIND[x.k])}catch(e){}
+  try{const b=await getJSON('data/brief.json');briefs=(b&&b.title&&Array.isArray(b.paras))?[b]:[]}catch(e){}
+}
+(async()=>{
+  if(!load('prefs',null)){try{P=Object.assign({},DEF,await getJSON('data/prefs.json'))}catch(e){}}
+  await loadData();onPool();
+})();
+}
+</script>
+</body>
+</html>
