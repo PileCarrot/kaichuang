@@ -407,7 +407,7 @@ function briefCard(){
 function openBrief(){
   const b=briefs[0];if(!b)return;const m=byId();
   const refs=(b.items||[]).map(id=>m.get(id)).filter(Boolean);
-  $('bBody').innerHTML=`<h2 class="t">${esc(b.title)}</h2><p class="meta">${bDate(b.id)} · 约 ${esc(b.mins||7)} 分钟</p>
+  $('bBody').innerHTML=`<h2 class="t">${esc(b.title)}</h2><p class="meta">${bDate(b.id)} · 约 ${esc(b.mins||7)} 分钟${b.audio&&b.voice?` · 今天由「${esc(b.voice)}」朗读`:''}</p>
     ${tts?`<div class="player"><div class="r1"><button class="pp" id="bPlay"></button><input type="range" id="bProg" min="0" max="1000" value="0" aria-label="朗读进度"><button class="x" id="bStop" aria-label="停止" hidden>■</button></div><div class="ptime" id="bTime"></div></div>`:''}
     ${(b.paras||[]).map((p,i)=>typeof p==='string'?`<p data-i="${i}">${esc(p)}</p>`:`${p.h?`<h4>${esc(p.h)}</h4>`:''}<p data-i="${i}">${esc(p.text)}</p>`).join('')}
     ${refs.length?`<h4>今天提到的</h4><div class="refs">${refs.map(x=>`<button data-ref="${esc(x.id)}">${esc(KIND[x.k])} · ${esc(x.ti)}</button>`).join('')}</div>`:''}

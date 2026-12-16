@@ -118,10 +118,17 @@ def main():
     dry = '--dry' in sys.argv
     cfg = load_env()
     if not dry:
-        missing = [k for k in ('VOLC_API_KEY', 'VOLC_VOICE') if not cfg.get(k)]
+        missing = [k for k in ('VOLC_API_KEY',) if not cfg.get(k)]
         if missing:
             sys.exit('缺少配音密钥：' + '、'.join(missing) + f'（填在 {ENV}）')
     synth = say if dry else volc
+    # 多个声音按天轮换：VOLC_VOICES=名字:音色ID,名字:音色ID,...
+    voice_name = ''
+    if not dry and cfg.get('VOLC_VOICES'):
+        pairs = [v.split(':', 1) for v in cfg['VOLC_VOICES'].split(',') if ':' in v]
+        if pairs:
+            day = datetime.now().toordinal()
+            voice_name, cfg['VOLC_VOICE'] = [x.strip() for x in pairs[day % len(pairs)]]
 
     path = os.path.join(REPO, 'data/briefs', args[0] + '.json') if args else os.path.join(REPO, 'data/brief.json')
     brief = json.load(open(path, encoding='utf-8'))
@@ -173,7 +180,7 @@ def main():
     else:
         sys.exit('音频推送失败：' + r.stderr.decode('utf-8', 'replace')[-300:])
 
-    brief.update({'audio': AUDIO_URL + bid + '.m4a', 'marks': marks, 'dur': dur})
+    brief.update({'audio': AUDIO_URL + bid + '.m4a', 'marks': marks, 'dur': dur, 'voice': voice_name})
     targets = {path, os.path.join(REPO, 'data/briefs', bid + '.json')}
     latest = json.load(open(os.path.join(REPO, 'data/brief.json'), encoding='utf-8'))
     if str(latest.get('id')) == bid:
@@ -182,7 +189,7 @@ def main():
         with open(t, 'w', encoding='utf-8') as f:
             json.dump(brief, f, ensure_ascii=False, indent=1)
         json.load(open(t, encoding='utf-8'))
-    print(f'已生成 {bid}.m4a，时长 {int(dur // 60)} 分 {int(dur % 60)} 秒')
+    print(f'已生成 {bid}.m4a（{voice_name or cfg.get("VOLC_VOICE")}），时长 {int(dur // 60)} 分 {int(dur % 60)} 秒')
 
 
 if __name__ == '__main__':
