@@ -129,7 +129,15 @@ textarea{width:100%;min-height:140px;border:1px solid var(--line);border-radius:
 .brief span{font-size:14px;opacity:.75}
 .bp p{font:17px/1.9 "Songti SC","Noto Serif SC","STSong",serif;margin:0 0 14px}
 .bp h4{margin:22px 0 6px;font-size:15px;color:var(--acc)}
-.play{display:flex;gap:8px;margin:10px 0 18px;flex-wrap:wrap}
+.player{position:sticky;top:56px;z-index:1;background:var(--card);padding:8px 0 10px;margin:6px 0 14px;border-bottom:1px solid var(--line)}
+.player .r1{display:flex;align-items:center;gap:10px}
+.pp{width:48px;height:48px;border-radius:24px;border:0;background:var(--acc);color:#fff;display:grid;place-items:center;flex:none}
+.pp svg{width:22px;height:22px}
+#bProg{flex:1}
+.ptime{font-size:13px;color:var(--mut);margin-top:2px}
+.bp p[data-i]{cursor:pointer;border-radius:6px}
+.bp p.on{background:var(--accs);box-shadow:-8px 0 0 var(--accs),8px 0 0 var(--accs)}
+select.fld{width:100%;margin:4px 0 8px}
 .refs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .refs a,.refs button{text-align:left;border:0;background:var(--chip);border-radius:10px;padding:10px 12px;color:var(--ink);text-decoration:none;font-size:15px;min-height:44px}
 [hidden]{display:none!important}
@@ -184,6 +192,14 @@ textarea{width:100%;min-height:140px;border:1px solid var(--line);border-radius:
       <div class="links" id="appLinks"></div>
       <div class="add"><input id="vault" placeholder="Obsidian 库名（可选）" aria-label="Obsidian 库名"></div>
       <div id="notes"></div>
+    </div>
+
+    <div class="grp">
+      <h3>朗读声音</h3>
+      <p class="hint">系统自带的默认声音比较机械。可以在 iPhone「设置 → 辅助功能 → 朗读内容 → 声音 → 中文」里下载标着「优化音质」或「高级」的声音，回到这里选它。</p>
+      <select id="voiceSel" class="fld" aria-label="朗读声音"></select>
+      <div class="row"><label for="rateR">语速</label><input type="range" id="rateR" min="0.8" max="1.3" step="0.05"><output id="rateO"></output><span></span></div>
+      <button class="btn" id="voiceTest">试听</button>
     </div>
 
     <div class="grp">
@@ -332,6 +348,7 @@ function renderMe(){
   $('appLinks').innerHTML=appLinks();
   $('vault').value=P.vault||'';
   $('notes').innerHTML=notes.length?notes.map((n,i)=>`<div class="note"><p>${esc(n.text)}</p><small><span>${fmtT(n.at)}${n.ref?' · '+esc(n.ref):''}</span><span><button data-cp="${i}">复制</button><button data-rm="${i}">删除</button></span></small></div>`).join(''):'';
+  renderVoice();
   $('histInfo').textContent=`看过 ${seen().size} 条，内容库共 ${pool.length} 条。`;
 }
 function refreshPct(box,obj){box.querySelectorAll('.row').forEach(r=>{const i=r.querySelector('input'),o=r.querySelector('output');const key=i.dataset.t||i.dataset.k;o.textContent=pct(obj,key)+'%'})}
@@ -391,14 +408,16 @@ function openBrief(){
   const b=briefs[0];if(!b)return;const m=byId();
   const refs=(b.items||[]).map(id=>m.get(id)).filter(Boolean);
   $('bBody').innerHTML=`<h2 class="t">${esc(b.title)}</h2><p class="meta">${bDate(b.id)} · 约 ${esc(b.mins||7)} 分钟</p>
-    ${tts?`<div class="play"><button class="btn p" id="bPlay">${ttsState==='speaking'?'暂停':ttsState==='paused'?'继续听':'听早报'}</button><button class="btn" id="bStop"${ttsState==='idle'?' hidden':''}>停止</button></div>`:''}
-    ${(b.paras||[]).map(p=>typeof p==='string'?`<p>${esc(p)}</p>`:`${p.h?`<h4>${esc(p.h)}</h4>`:''}<p>${esc(p.text)}</p>`).join('')}
+    ${tts?`<div class="player"><div class="r1"><button class="pp" id="bPlay"></button><input type="range" id="bProg" min="0" max="1000" value="0" aria-label="朗读进度"><button class="x" id="bStop" aria-label="停止" hidden>■</button></div><div class="ptime" id="bTime"></div></div>`:''}
+    ${(b.paras||[]).map((p,i)=>typeof p==='string'?`<p data-i="${i}">${esc(p)}</p>`:`${p.h?`<h4>${esc(p.h)}</h4>`:''}<p data-i="${i}">${esc(p.text)}</p>`).join('')}
     ${refs.length?`<h4>今天提到的</h4><div class="refs">${refs.map(x=>`<button data-ref="${esc(x.id)}">${esc(KIND[x.k])} · ${esc(x.ti)}</button>`).join('')}</div>`:''}
     ${(b.sources||[]).filter(x=>safeUrl(x.u)).length?`<h4>来源</h4><div class="refs">${b.sources.filter(x=>safeUrl(x.u)).map(x=>`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t||x.u)}</a>`).join('')}</div>`:''}`;
   if(!$('dBrief').open)$('dBrief').showModal();
+  if(tts){if(ttsState==='idle')prep(briefLines(b));lastMark=-1;if(ttsState!=='idle')mark(qi);setPlayUI()}
 }
 function briefLines(b){return (b.paras||[]).map(p=>({text:(typeof p==='string'?p:((p.h?p.h+'。':'')+p.text)).slice(0,2000),language:'zh'}))}
-function setPlayUI(){const pb=$('bPlay'),sb=$('bStop');if(pb)pb.textContent=ttsState==='speaking'?'暂停':ttsState==='paused'?'继续听':'听早报';if(sb)sb.hidden=ttsState==='idle'}
+const IC_PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',IC_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+function setPlayUI(){const pb=$('bPlay'),sb=$('bStop');if(pb){pb.innerHTML=ttsState==='speaking'?IC_PAUSE:IC_PLAY;pb.setAttribute('aria-label',ttsState==='speaking'?'暂停':'播放')}if(sb)sb.hidden=ttsState==='idle';updProg()}
 
 /* ---------- feed loading ---------- */
 function more(){
@@ -433,8 +452,16 @@ $('dBrief').addEventListener('click',e=>{
   if(e.target.closest('#bStop')){tts?.stop();return}
   if(e.target.closest('#bPlay')&&tts){
     if(ttsState==='speaking')tts.pause();else if(ttsState==='paused')tts.resume();
-    else tts.speak(briefLines(briefs[0])).catch(err=>{if(err?.code==='not_granted'){tts=null;openBrief()}else if(err?.code&&err.code!=='viewer_stopped')toast('朗读暂时不可用')});
+    else tts.speak(briefLines(briefs[0]));
+    return;
   }
+  const pg=e.target.closest('p[data-i]');
+  if(pg&&tts)tts.speak(briefLines(briefs[0]),+pg.dataset.i,0);
+});
+$('dBrief').addEventListener('input',e=>{if(e.target.id==='bProg')e.target.dataset.drag='1'});
+$('dBrief').addEventListener('change',e=>{
+  if(e.target.id!=='bProg'||!tts)return;delete e.target.dataset.drag;
+  const L=briefLines(briefs[0]);prep(L);const [i,off]=locate(Math.round(+e.target.value/1000*total));tts.speak(L,i,off);
 });
 $('dBody').addEventListener('click',e=>{
   const s=e.target.closest('#svBtn');
@@ -506,20 +533,56 @@ const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))more()},{
 let lastN=0;const ro=new ResizeObserver(()=>{const n=cols();if(n!==lastN){lastN=n;if(view!=='me')render()}});ro.observe($('feed'));
 
 chips();render();
-const synth=window.speechSynthesis;let q=[];
-const zhVoice=()=>{const vs=synth.getVoices();return vs.find(v=>/zh[-_]CN/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang))};
-function speakFrom(i){
-  if(i>=q.length){ttsState='idle';setPlayUI();return}
-  const u=new SpeechSynthesisUtterance(q[i]);u.lang='zh-CN';const v=zhVoice();if(v)u.voice=v;
-  u.onend=()=>{if(ttsState==='speaking')speakFrom(i+1)};
+/* ---------- 朗读：进度、跟随、跳读 ---------- */
+const synth=window.speechSynthesis;
+const VO=Object.assign({voice:'',rate:1},load('voice',{}));
+let q=[],cum=[],total=1,qi=0,pos=0,tok=0,lastMark=-1,userScroll=0;
+const voices=()=>synth?synth.getVoices().filter(v=>/^(zh|cmn|yue)/i.test(v.lang)):[];
+const pickVoice=()=>{const vs=voices();return vs.find(v=>v.name===VO.voice)||vs.find(v=>/zh[-_]CN/i.test(v.lang)&&/增强|优化|高级|Enhanced|Premium/i.test(v.name))||vs.find(v=>/zh[-_]CN/i.test(v.lang))||vs[0]};
+function prep(lines){q=lines.map(l=>l.text);cum=[];let n=0;q.forEach(t=>{cum.push(n);n+=t.length});total=n||1}
+function locate(p){
+  let i=0;while(i<q.length-1&&cum[i+1]<=p)i++;
+  let off=Math.max(0,p-cum[i]);const t=q[i]||'';
+  const k=Math.max(...['。','，','？','！','；'].map(c=>t.lastIndexOf(c,off-1)));
+  return [i,off>0&&k>=0?k+1:0];
+}
+function updProg(){
+  const r=$('bProg');if(r&&!r.dataset.drag)r.value=Math.round(pos/total*1000);
+  const tm=$('bTime');if(tm)tm.textContent=ttsState==='idle'?`共 ${q.length} 段 · 点任意段落可以从那里开始听`:`第 ${qi+1} / ${q.length} 段${ttsState==='paused'?' · 已暂停':''}`;
+}
+function clearMark(){document.querySelectorAll('#bBody p.on').forEach(p=>p.classList.remove('on'))}
+function mark(i){
+  if(i===lastMark)return;lastMark=i;clearMark();
+  const p=document.querySelector(`#bBody p[data-i="${i}"]`);
+  if(p){p.classList.add('on');if(Date.now()-userScroll>4000)p.scrollIntoView({block:'center',behavior:'smooth'})}
+}
+$('dBrief').addEventListener('touchmove',()=>{userScroll=Date.now()},{passive:true});
+$('dBrief').addEventListener('wheel',()=>{userScroll=Date.now()},{passive:true});
+function speakFrom(i,off){
+  const my=++tok;
+  if(i>=q.length){ttsState='idle';pos=0;lastMark=-1;clearMark();setPlayUI();return}
+  qi=i;pos=cum[i]+off;mark(i);updProg();
+  const u=new SpeechSynthesisUtterance(q[i].slice(off));u.lang='zh-CN';u.rate=VO.rate;const v=pickVoice();if(v)u.voice=v;
+  u.onboundary=e=>{if(my===tok&&e.charIndex>=0){pos=cum[i]+off+e.charIndex;updProg()}};
+  u.onend=()=>{if(my===tok&&ttsState==='speaking')speakFrom(i+1,0)};
   synth.speak(u);
 }
+function seekTo(i,off){tok++;synth.cancel();ttsState='speaking';setPlayUI();setTimeout(()=>speakFrom(i,off),60)}
 tts=synth?{
-  speak(lines){synth.cancel();q=lines.map(l=>l.text);ttsState='speaking';setPlayUI();speakFrom(0);return Promise.resolve()},
-  pause(){synth.pause();ttsState='paused';setPlayUI()},
-  resume(){synth.resume();ttsState='speaking';setPlayUI()},
-  stop(){ttsState='idle';synth.cancel();setPlayUI()}
+  speak(lines,i=0,off=0){prep(lines);seekTo(i,off);return Promise.resolve()},
+  pause(){tok++;synth.cancel();ttsState='paused';setPlayUI()},
+  resume(){const [i,off]=locate(pos);seekTo(i,off)},
+  stop(){tok++;synth.cancel();ttsState='idle';pos=0;lastMark=-1;clearMark();setPlayUI()}
 }:null;
+function renderVoice(){
+  const s=$('voiceSel');if(!s)return;const vs=voices();
+  s.innerHTML='<option value="">自动选择</option>'+vs.map(v=>`<option value="${esc(v.name)}"${v.name===VO.voice?' selected':''}>${esc(v.name)}（${esc(v.lang)}）</option>`).join('');
+  $('rateR').value=VO.rate;$('rateO').textContent=VO.rate.toFixed(2)+'×';
+}
+$('voiceSel').addEventListener('change',e=>{VO.voice=e.target.value;store('voice',VO)});
+$('rateR').addEventListener('input',e=>{VO.rate=+e.target.value;$('rateO').textContent=VO.rate.toFixed(2)+'×';store('voice',VO)});
+$('voiceTest').addEventListener('click',()=>{if(!synth)return toast('这个浏览器不支持朗读');tts.stop();const u=new SpeechSynthesisUtterance('早上好，这是今天的开窗早报。');u.lang='zh-CN';u.rate=VO.rate;const v=pickVoice();if(v)u.voice=v;synth.speak(u)});
+if(synth)synth.onvoiceschanged=()=>{if(view==='me')renderVoice()};
 async function getJSON(u){const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
 async function loadData(){
   try{const a=await getJSON('data/items.json');if(Array.isArray(a))pool=a.filter(x=>x&&x.id&&x.ti&&KIND[x.k])}catch(e){}
