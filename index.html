@@ -413,7 +413,7 @@ function openBrief(){
     ${refs.length?`<h4>今天提到的</h4><div class="refs">${refs.map(x=>`<button data-ref="${esc(x.id)}">${esc(KIND[x.k])} · ${esc(x.ti)}</button>`).join('')}</div>`:''}
     ${(b.sources||[]).filter(x=>safeUrl(x.u)).length?`<h4>来源</h4><div class="refs">${b.sources.filter(x=>safeUrl(x.u)).map(x=>`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t||x.u)}</a>`).join('')}</div>`:''}`;
   if(!$('dBrief').open)$('dBrief').showModal();
-  if(tts){if(ttsState==='idle')prep(briefLines(b));lastMark=-1;if(ttsState!=='idle')mark(qi);setPlayUI()}
+  if(tts){if(ttsState==='idle'){useAudio(b);prep(briefLines(b))}lastMark=-1;if(ttsState!=='idle')mark(qi);setPlayUI()}
 }
 function briefLines(b){return (b.paras||[]).map(p=>({text:(typeof p==='string'?p:((p.h?p.h+'。':'')+p.text)).slice(0,2000),language:'zh'}))}
 const IC_PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',IC_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
@@ -461,6 +461,7 @@ $('dBrief').addEventListener('click',e=>{
 $('dBrief').addEventListener('input',e=>{if(e.target.id==='bProg')e.target.dataset.drag='1'});
 $('dBrief').addEventListener('change',e=>{
   if(e.target.id!=='bProg'||!tts)return;delete e.target.dataset.drag;
+  if(auMode){seekA(+e.target.value/1000*(AU.duration||auDur));if(ttsState!=='speaking')playA();return}
   const L=briefLines(briefs[0]);prep(L);const [i,off]=locate(Math.round(+e.target.value/1000*total));tts.speak(L,i,off);
 });
 $('dBody').addEventListener('click',e=>{
@@ -547,8 +548,15 @@ function locate(p){
   return [i,off>0&&k>=0?k+1:0];
 }
 function updProg(){
-  const r=$('bProg');if(r&&!r.dataset.drag)r.value=Math.round(pos/total*1000);
-  const tm=$('bTime');if(tm)tm.textContent=ttsState==='idle'?`共 ${q.length} 段 · 点任意段落可以从那里开始听`:`第 ${qi+1} / ${q.length} 段${ttsState==='paused'?' · 已暂停':''}`;
+  const r=$('bProg'),tm=$('bTime');
+  if(auMode){
+    const d=AU.duration||auDur||1,t=AU.currentTime||0;
+    if(r&&!r.dataset.drag)r.value=Math.round(t/d*1000);
+    if(tm)tm.textContent=ttsState==='idle'&&!t?`${mmss(d)} · 点任意段落可以从那里开始听`:`${mmss(t)} / ${mmss(d)} · 第 ${qi+1} / ${q.length} 段${ttsState==='paused'?' · 已暂停':''}`;
+    return;
+  }
+  if(r&&!r.dataset.drag)r.value=Math.round(pos/total*1000);
+  if(tm)tm.textContent=ttsState==='idle'?`共 ${q.length} 段 · 点任意段落可以从那里开始听`:`第 ${qi+1} / ${q.length} 段${ttsState==='paused'?' · 已暂停':''}`;
 }
 function clearMark(){document.querySelectorAll('#bBody p.on').forEach(p=>p.classList.remove('on'))}
 function mark(i){
@@ -569,12 +577,39 @@ function speakFrom(i,off){
   synth.speak(u);
 }
 function seekTo(i,off){tok++;synth.cancel();ttsState='speaking';setPlayUI();setTimeout(()=>speakFrom(i,off),60)}
-tts=synth?{
+const ttsSynth=synth?{
   speak(lines,i=0,off=0){prep(lines);seekTo(i,off);return Promise.resolve()},
   pause(){tok++;synth.cancel();ttsState='paused';setPlayUI()},
   resume(){const [i,off]=locate(pos);seekTo(i,off)},
   stop(){tok++;synth.cancel();ttsState='idle';pos=0;lastMark=-1;clearMark();setPlayUI()}
 }:null;
+/* 云端配音：有 brief.audio 时用音频播放，支持锁屏后台 */
+const AU=new Audio();AU.preload='none';let auMode=false,auMarks=[],auDur=0;
+const mmss=t=>{t=Math.max(0,Math.round(t||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+function useAudio(b){
+  auMode=!!(b&&b.audio&&Array.isArray(b.marks)&&b.marks.length);if(!auMode)return;
+  auMarks=b.marks;auDur=b.dur||0;if(AU.dataset.src!==b.audio){AU.src=b.audio;AU.dataset.src=b.audio}
+  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:b.title,artist:'开窗早报',artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]});
+    navigator.mediaSession.setActionHandler('seekbackward',()=>seekA(AU.currentTime-15));navigator.mediaSession.setActionHandler('seekforward',()=>seekA(AU.currentTime+15))}
+}
+function seekA(t){t=Math.max(0,t);if(AU.readyState>=1)AU.currentTime=t;else AU.addEventListener('loadedmetadata',()=>{AU.currentTime=t},{once:true})}
+function playA(){ttsState='speaking';setPlayUI();AU.play().catch(()=>{ttsState='idle';setPlayUI();toast('音频加载失败，检查一下网络')})}
+AU.addEventListener('timeupdate',()=>{if(!auMode)return;const t=AU.currentTime;let i=0;while(i<auMarks.length-1&&auMarks[i+1]<=t+0.05)i++;qi=i;if(ttsState!=='idle')mark(i);updProg()});
+AU.addEventListener('pause',()=>{if(auMode&&ttsState==='speaking'&&!AU.ended){ttsState='paused';setPlayUI()}});
+AU.addEventListener('play',()=>{if(auMode&&ttsState!=='speaking'){ttsState='speaking';setPlayUI()}});
+AU.addEventListener('ended',()=>{ttsState='idle';lastMark=-1;clearMark();AU.currentTime=0;setPlayUI()});
+const ttsAudio={
+  speak(lines,i=0){seekA(auMarks[i]||0);playA();return Promise.resolve()},
+  pause(){ttsState='paused';AU.pause();setPlayUI()},
+  resume(){playA()},
+  stop(){AU.pause();seekA(0);ttsState='idle';lastMark=-1;clearMark();setPlayUI()}
+};
+tts={
+  speak(...a){return (auMode?ttsAudio:ttsSynth).speak(...a)},
+  pause(){(auMode?ttsAudio:ttsSynth).pause()},
+  resume(){(auMode?ttsAudio:ttsSynth).resume()},
+  stop(){if(ttsSynth)ttsSynth.stop();ttsAudio.stop()}
+};
 function renderVoice(){
   const s=$('voiceSel');if(!s)return;const vs=voices();
   s.innerHTML='<option value="">自动选择</option>'+vs.map(v=>`<option value="${esc(v.name)}"${v.name===VO.voice?' selected':''}>${esc(v.name)}（${esc(v.lang)}）</option>`).join('');
