@@ -165,7 +165,13 @@ def main():
     g('commit', '-m', '早报音频 ' + bid)
     subprocess.run(['git', '-C', AUDIO_REPO, 'branch', '-D', 'main'], capture_output=True)
     g('branch', '-m', 'main')
-    g('push', '-f', 'origin', 'main')
+    for attempt in range(3):   # 网络偶尔抖动，重试几次
+        r = subprocess.run(['git', '-C', AUDIO_REPO, 'push', '-f', 'origin', 'main'], capture_output=True)
+        if r.returncode == 0:
+            break
+        time.sleep(5 * (attempt + 1))
+    else:
+        sys.exit('音频推送失败：' + r.stderr.decode('utf-8', 'replace')[-300:])
 
     brief.update({'audio': AUDIO_URL + bid + '.m4a', 'marks': marks, 'dur': dur})
     targets = {path, os.path.join(REPO, 'data/briefs', bid + '.json')}
