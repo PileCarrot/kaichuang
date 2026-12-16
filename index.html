@@ -564,7 +564,8 @@ function speakFrom(i,off){
   qi=i;pos=cum[i]+off;mark(i);updProg();
   const u=new SpeechSynthesisUtterance(q[i].slice(off));u.lang='zh-CN';u.rate=VO.rate;const v=pickVoice();if(v)u.voice=v;
   u.onboundary=e=>{if(my===tok&&e.charIndex>=0){pos=cum[i]+off+e.charIndex;updProg()}};
-  u.onend=()=>{if(my===tok&&ttsState==='speaking')speakFrom(i+1,0)};
+  const t0=Date.now(),len=q[i].length-off;
+  u.onend=()=>{if(my!==tok||ttsState!=='speaking')return;if(len>20&&Date.now()-t0<400){tts.stop();toast('这个浏览器暂时读不出声音，可以在「我的」里换个声音试试');return}speakFrom(i+1,0)};
   synth.speak(u);
 }
 function seekTo(i,off){tok++;synth.cancel();ttsState='speaking';setPlayUI();setTimeout(()=>speakFrom(i,off),60)}
