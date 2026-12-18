@@ -1,0 +1,7 @@
+{
+  "kaichuang": 1,
+  "name": "开窗官方",
+  "items": "data/items.json",
+  "brief": "data/brief.json",
+  "home": "https://github.com/PileCarrot/kaichuang"
+}

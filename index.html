@@ -96,6 +96,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px;margin:0}
 .links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
 .links a,.links button{display:flex;align-items:center;justify-content:center;height:48px;border-radius:12px;background:var(--chip);color:var(--ink);text-decoration:none;font-weight:500;border:0}
 .note{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.feed{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 6px 8px 12px;margin:8px 0}
+.feed div{flex:1;min-width:0}.feed b{display:block;font-weight:600}.feed small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feed input{width:22px;height:22px;accent-color:var(--acc)}.feed .del{border:0;background:none;color:var(--mut);font-size:20px;width:36px;height:44px}
 .note p{margin:0 0 6px;white-space:pre-wrap}
 .note small{color:var(--mut);display:flex;justify-content:space-between;gap:8px;align-items:center}
 .note small button{border:0;background:none;color:var(--mut);height:32px;font-size:13px}
@@ -200,6 +203,14 @@ select.fld{width:100%;margin:4px 0 8px}
       <select id="voiceSel" class="fld" aria-label="朗读声音"></select>
       <div class="row"><label for="rateR">语速</label><input type="range" id="rateR" min="0.8" max="1.3" step="0.05"><output id="rateO"></output><span></span></div>
       <button class="btn" id="voiceTest">试听</button>
+    </div>
+
+    <div class="grp">
+      <h3>内容来源</h3>
+      <p class="hint">默认看开窗每天准备的内容。如果你让自己的 AI 每天生成一份内容（用模板仓库，几分钟能配好），把它的网址贴在这里，会和这里的内容混在一起推荐，早报优先用最新的那份。</p>
+      <div id="feedRows"></div>
+      <div class="add"><input id="newFeed" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://用户名.github.io/仓库名/" aria-label="内容来源网址"><button class="btn p" id="addFeed">添加</button></div>
+      <p class="hint"><a href="https://github.com/PileCarrot/kaichuang-template" target="_blank" rel="noopener">怎么让 AI 每天给自己生成内容 →</a></p>
     </div>
 
     <div class="grp">
@@ -348,7 +359,7 @@ function renderMe(){
   $('appLinks').innerHTML=appLinks();
   $('vault').value=P.vault||'';
   $('notes').innerHTML=notes.length?notes.map((n,i)=>`<div class="note"><p>${esc(n.text)}</p><small><span>${fmtT(n.at)}${n.ref?' · '+esc(n.ref):''}</span><span><button data-cp="${i}">复制</button><button data-rm="${i}">删除</button></span></small></div>`).join(''):'';
-  renderVoice();
+  renderVoice();renderFeeds();
   $('histInfo').textContent=`看过 ${seen().size} 条，内容库共 ${pool.length} 条。`;
 }
 function refreshPct(box,obj){box.querySelectorAll('.row').forEach(r=>{const i=r.querySelector('input'),o=r.querySelector('output');const key=i.dataset.t||i.dataset.k;o.textContent=pct(obj,key)+'%'})}
@@ -389,7 +400,7 @@ function openItem(id){
   $('dKind').textContent=KIND[x.k]||'';
   $('dBody').innerHTML=cover(x,true)+
    `<h2 class="t">${esc(x.ti)}</h2>${x.ot?`<p class="ot">${esc(x.ot)}</p>`:''}
-    <p class="meta">${esc(x.src)} · ${esc(x.y)} · ${(x.t||[]).map(esc).join(' / ')}</p>
+    <p class="meta">${esc(x.src)} · ${esc(x.y)} · ${(x.t||[]).map(esc).join(' / ')}${x.feed?' · 来自「'+esc(x.feed)+'」':''}</p>
     <p>${esc(x.s)}</p>
     ${x.x?`<blockquote>${esc(x.x)}${x.xo?`<small>原文：${esc(x.xo)}</small>`:''}</blockquote>`:''}
     ${x.w?`<div class="why"><b>为什么值得看</b>　${esc(x.w)}</div>`:''}
@@ -587,13 +598,13 @@ const ttsSynth=synth?{
 const AU=new Audio();AU.preload='none';let auMode=false,auMarks=[],auDur=0;
 const mmss=t=>{t=Math.max(0,Math.round(t||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 function useAudio(b){
-  auMode=!!(b&&b.audio&&Array.isArray(b.marks)&&b.marks.length);if(!auMode)return;
+  auMode=!!(b&&safeUrl(b.audio)&&Array.isArray(b.marks)&&b.marks.length);if(!auMode)return;
   auMarks=b.marks;auDur=b.dur||0;if(AU.dataset.src!==b.audio){AU.src=b.audio;AU.dataset.src=b.audio}
   if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:b.title,artist:'开窗早报',artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]});
     navigator.mediaSession.setActionHandler('seekbackward',()=>seekA(AU.currentTime-15));navigator.mediaSession.setActionHandler('seekforward',()=>seekA(AU.currentTime+15))}
 }
 function seekA(t){t=Math.max(0,t);if(AU.readyState>=1)AU.currentTime=t;else AU.addEventListener('loadedmetadata',()=>{AU.currentTime=t},{once:true})}
-function playA(){ttsState='speaking';setPlayUI();AU.play().catch(()=>{ttsState='idle';setPlayUI();toast('音频加载失败，检查一下网络')})}
+function playA(){if(!AU.currentTime)track('播放早报');ttsState='speaking';setPlayUI();AU.play().catch(()=>{ttsState='idle';setPlayUI();toast('音频加载失败，检查一下网络')})}
 AU.addEventListener('timeupdate',()=>{if(!auMode)return;const t=AU.currentTime;let i=0;while(i<auMarks.length-1&&auMarks[i+1]<=t+0.05)i++;qi=i;if(ttsState!=='idle')mark(i);updProg()});
 AU.addEventListener('pause',()=>{if(auMode&&ttsState==='speaking'&&!AU.ended){ttsState='paused';setPlayUI()}});
 AU.addEventListener('play',()=>{if(auMode&&ttsState!=='speaking'){ttsState='speaking';setPlayUI()}});
@@ -620,13 +631,79 @@ $('rateR').addEventListener('input',e=>{VO.rate=+e.target.value;$('rateO').textC
 $('voiceTest').addEventListener('click',()=>{if(!synth)return toast('这个浏览器不支持朗读');tts.stop();const u=new SpeechSynthesisUtterance('早上好，这是今天的开窗早报。');u.lang='zh-CN';u.rate=VO.rate;const v=pickVoice();if(v)u.voice=v;synth.speak(u)});
 if(synth)synth.onvoiceschanged=()=>{if(view==='me')renderVoice()};
 async function getJSON(u){const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
-async function loadData(){
-  try{const a=await getJSON('data/items.json');if(Array.isArray(a))pool=a.filter(x=>x&&x.id&&x.ti&&KIND[x.k])}catch(e){}
-  try{const b=await getJSON('data/brief.json');briefs=(b&&b.title&&Array.isArray(b.paras))?[b]:[]}catch(e){}
+/* ---------- 访问统计：注册 GoatCounter 后把站点名填进来（不用 cookie，不记录个人信息） ---------- */
+const GOATCOUNTER='';
+if(GOATCOUNTER&&location.protocol==='https:'){const g=document.createElement('script');g.async=true;g.dataset.goatcounter=`https://${GOATCOUNTER}.goatcounter.com/count`;g.src='https://gc.zgo.at/count.js';document.head.appendChild(g)}
+function track(ev){try{if(window.goatcounter&&goatcounter.count)goatcounter.count({path:ev,title:ev,event:true})}catch(e){}}
+
+/* ---------- feeds（开窗 feed 格式见 FEED.md） ---------- */
+let FEEDS=load('feeds',[]),OFFICIAL_ON=load('official',true);
+const feedKey=u=>'f'+[...u].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7).toString(36);
+function feedRoot(u){u=(u||'').trim();if(!/^https:\/\/[^\s/]+/.test(u))return '';u=u.split(/[?#]/)[0].replace(/(feed\.json|data\/items\.json)$/,'');return u.endsWith('/')?u:u+'/'}
+const relOK=v=>typeof v==='string'&&/^[\w\-./]+\.json$/.test(v)&&!v.includes('..')&&!v.startsWith('/');
+const str=(v,n=3000)=>typeof v==='string'?v.slice(0,n):typeof v==='number'?String(v):'';
+function cleanItem(x,key,name){
+  if(!x||typeof x!=='object'||!x.id||!x.ti||!KIND[x.k])return null;
+  return {id:(key?key+':':'')+str(x.id,80),k:x.k,t:Array.isArray(x.t)?x.t.filter(t=>typeof t==='string').slice(0,5).map(t=>t.slice(0,12)):[],
+    ti:str(x.ti,200),ot:str(x.ot,300),src:str(x.src,120),show:str(x.show,80),y:str(x.y,20),h:[1,2,3].includes(x.h)?x.h:2,
+    s:str(x.s),w:str(x.w,600),x:str(x.x),xo:str(x.xo),u:safeUrl(x.u),d:+x.d||0,feed:key?name:''};
 }
+function cleanBrief(b,key,mine){
+  if(!b||typeof b!=='object'||!b.title||!Array.isArray(b.paras))return null;
+  const audio=safeUrl(b.audio),marks=Array.isArray(b.marks)?b.marks.map(Number).filter(n=>isFinite(n)&&n>=0):[];
+  return {id:str(b.id,8),title:str(b.title,80),mins:Math.min(60,Math.max(1,+b.mins||7)),mine,
+    paras:b.paras.slice(0,30).map(p=>typeof p==='string'?{h:'',text:str(p)}:{h:str(p&&p.h,40),text:str(p&&p.text)}),
+    items:Array.isArray(b.items)?b.items.map(i=>(key?key+':':'')+str(i,80)):[],
+    sources:Array.isArray(b.sources)?b.sources.slice(0,20).map(x=>({t:str(x&&x.t,80),u:safeUrl(x&&x.u)})):[],
+    audio:audio&&marks.length?audio:'',marks:audio?marks:[],dur:+b.dur||0,voice:str(b.voice,20)};
+}
+async function readFeed(root,key,name){
+  let man={};try{const m=await getJSON(root+'feed.json');if(m&&typeof m==='object')man=m}catch(e){}
+  const ip=relOK(man.items)?man.items:'data/items.json',bp=relOK(man.brief)?man.brief:'data/brief.json';
+  let items=[],brief=null;
+  try{const a=await getJSON(root+ip);if(Array.isArray(a))items=a.slice(-3000).map(x=>cleanItem(x,key,name||str(man.name,30))).filter(Boolean)}catch(e){}
+  try{brief=cleanBrief(await getJSON(root+bp),key,!!key)}catch(e){}
+  return {name:str(man.name,30),items,brief};
+}
+async function loadData(){
+  const jobs=[];
+  if(OFFICIAL_ON)jobs.push(readFeed('','',''));
+  FEEDS.filter(f=>f.on).forEach(f=>jobs.push(readFeed(f.url,feedKey(f.url),f.name)));
+  const res=await Promise.all(jobs);
+  pool=res.flatMap(r=>r.items);
+  briefs=res.map(r=>r.brief).filter(Boolean).sort((a,b)=>b.id.localeCompare(a.id)||(b.mine-a.mine)).slice(0,1);
+}
+function renderFeeds(){
+  const row=(name,sub,on,i)=>`<div class="feed"><div><b>${esc(name)}</b><small>${esc(sub)}</small></div><input type="checkbox" ${on?'checked':''} data-fon="${i}" aria-label="启用 ${esc(name)}">${i==='o'?'<span style="width:36px"></span>':`<button class="del" data-fdel="${i}" aria-label="移除 ${esc(name)}">×</button>`}</div>`;
+  $('feedRows').innerHTML=row('开窗官方','每天早上 8 点更新',OFFICIAL_ON,'o')+FEEDS.map((f,i)=>row(f.name||f.url,f.url,f.on,i)).join('');
+}
+async function addFeed(){
+  const root=feedRoot($('newFeed').value);
+  if(!root)return toast('请填 https 开头的网址');
+  if(FEEDS.some(f=>f.url===root))return toast('已经添加过了');
+  toast('正在读取…');
+  const r=await readFeed(root,feedKey(root),'');
+  if(!r.items.length&&!r.brief)return toast('没读到内容，检查一下网址');
+  FEEDS.push({url:root,name:r.name||root.replace(/^https:\/\//,'').replace(/\/$/,''),on:true});store('feeds',FEEDS);
+  $('newFeed').value='';await loadData();renderFeeds();toast(`已添加，读到 ${r.items.length} 条内容`);track('添加内容来源');
+}
+$('addFeed').addEventListener('click',addFeed);
+$('newFeed').addEventListener('keydown',e=>{if(e.key==='Enter')addFeed()});
+$('feedRows').addEventListener('click',async e=>{
+  const d=e.target.closest('[data-fdel]');
+  if(d){FEEDS.splice(+d.dataset.fdel,1);store('feeds',FEEDS);renderFeeds();await loadData();return toast('已移除')}
+});
+$('feedRows').addEventListener('change',async e=>{
+  const c=e.target.closest('[data-fon]');if(!c)return;
+  if(c.dataset.fon==='o'){OFFICIAL_ON=c.checked;store('official',OFFICIAL_ON)}else{FEEDS[+c.dataset.fon].on=c.checked;store('feeds',FEEDS)}
+  await loadData();toast(c.checked?'已启用':'已停用');
+});
 (async()=>{
   if(!load('prefs',null)){try{P=Object.assign({},DEF,await getJSON('data/prefs.json'))}catch(e){}}
   await loadData();onPool();
+  const add=feedRoot(new URLSearchParams(location.search).get('add')||'');
+  if(add){history.replaceState(null,'',location.pathname);
+    if(!FEEDS.some(f=>f.url===add)&&confirm('订阅这个内容来源？\n'+add)){$('newFeed').value=add;await addFeed();render()}}
 })();
 }
 </script>
