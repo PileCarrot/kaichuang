@@ -1,0 +1,42 @@
+name: 同步到国内站（阿里云 OSS）
+
+# 每次推送（包括每天早上的更新）后，把网站和最近 7 天的配音传到阿里云。
+# 在仓库 Settings → Secrets and variables → Actions 里配好以下几项才会运行：
+#   Secrets：OSS_ACCESS_KEY_ID、OSS_ACCESS_KEY_SECRET
+#   Variables：OSS_BUCKET、OSS_ENDPOINT（例如 https://oss-cn-hongkong.aliyuncs.com）
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sync-oss
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    if: ${{ vars.OSS_BUCKET != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: PileCarrot/kaichuang-audio
+          path: .audio
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install -q oss2
+
+      - name: 上传
+        env:
+          TZ: Asia/Shanghai
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+          OSS_BUCKET: ${{ vars.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
+        run: python3 tools/sync_oss.py --audio .audio

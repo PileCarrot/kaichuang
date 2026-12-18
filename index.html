@@ -648,9 +648,13 @@ function cleanItem(x,key,name){
     ti:str(x.ti,200),ot:str(x.ot,300),src:str(x.src,120),show:str(x.show,80),y:str(x.y,20),h:[1,2,3].includes(x.h)?x.h:2,
     s:str(x.s),w:str(x.w,600),x:str(x.x),xo:str(x.xo),u:safeUrl(x.u),d:+x.d||0,feed:key?name:''};
 }
+const AUDIO_GH='https://pilecarrot.github.io/kaichuang-audio/';
 function cleanBrief(b,key,mine){
   if(!b||typeof b!=='object'||!b.title||!Array.isArray(b.paras))return null;
-  const audio=safeUrl(b.audio),marks=Array.isArray(b.marks)?b.marks.map(Number).filter(n=>isFinite(n)&&n>=0):[];
+  let audio=safeUrl(b.audio);
+  // 国内站（阿里云）上，官方配音也从同一个域名的 audio/ 读，不绕道 GitHub
+  if(!key&&audio.startsWith(AUDIO_GH)&&!/github\.io$/.test(location.hostname)&&location.protocol==='https:')audio=new URL('audio/'+audio.slice(AUDIO_GH.length),location.href).href;
+  const marks=Array.isArray(b.marks)?b.marks.map(Number).filter(n=>isFinite(n)&&n>=0):[];
   return {id:str(b.id,8),title:str(b.title,80),mins:Math.min(60,Math.max(1,+b.mins||7)),mine,
     paras:b.paras.slice(0,30).map(p=>typeof p==='string'?{h:'',text:str(p)}:{h:str(p&&p.h,40),text:str(p&&p.text)}),
     items:Array.isArray(b.items)?b.items.map(i=>(key?key+':':'')+str(i,80)):[],
