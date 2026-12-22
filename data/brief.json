@@ -85,5 +85,21 @@
    "t": "arXiv：Adding AI Advice to Trading Interfaces",
    "u": "https://arxiv.org/abs/2612.25213"
   }
- ]
+ ],
+ "audio": "https://pilecarrot.github.io/kaichuang-audio/20261222.m4a?v=1797933811",
+ "marks": [
+  0.0,
+  18.79,
+  57.2,
+  93.21,
+  134.76,
+  174.13,
+  208.73,
+  250.9,
+  297.07,
+  327.48,
+  379.68
+ ],
+ "dur": 398.3,
+ "voice": "深沉一舟"
 }
