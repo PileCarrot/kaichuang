@@ -93,5 +93,22 @@
    "t": "Psyche：What does it take to see the world with a skater’s eye?",
    "u": "https://psyche.co/ideas/what-does-it-take-to-see-the-world-with-a-skaters-eye"
   }
- ]
+ ],
+ "audio": "https://pilecarrot.github.io/kaichuang-audio/20261225.m4a?v=1798195934",
+ "marks": [
+  0.0,
+  18.61,
+  48.8,
+  74.83,
+  111.37,
+  144.17,
+  176.96,
+  206.94,
+  231.95,
+  266.94,
+  301.92,
+  332.11
+ ],
+ "dur": 353.5,
+ "voice": "天才同桌"
 }
